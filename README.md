@@ -1,12 +1,42 @@
-# Cerberus
+<p align="center">
+  <img src="docs/design/cerberus_feature_1920x1080.png" alt="Cerberus — Continuous Attack Surface & Exploitability Intelligence" width="760" />
+</p>
 
-**Continuous Attack Surface & Exploitability Intelligence**
+<h1 align="center">Cerberus</h1>
 
-Cerberus discovers everything an organization exposes to the internet, correlates it against real-world vulnerability, exploit, and threat-intelligence data, and tells you which weaknesses attackers are actually most likely to exploit — not just which ones have the scariest score.
+<p align="center">
+  <strong>Continuous Attack Surface &amp; Exploitability Intelligence</strong><br />
+  <em>Three heads, one job: see everything, know what's dangerous, tell you what to fix first.</em>
+</p>
 
-Three heads, one job: see everything, know what's dangerous, tell you what to fix first.
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/FastAPI-Backend-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/React_18-TypeScript-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 18 + TypeScript" />
+  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 16" />
+  <img src="https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License" /></a>
+</p>
+
+---
+
+Cerberus discovers everything an organization exposes to the internet, correlates it against real-world vulnerability, exploit, and threat-intelligence data (**CISA KEV**, **FIRST EPSS**, **NIST NVD**), and tells you which weaknesses attackers are actually most likely to exploit — not just which ones have the scariest CVSS score.
+
+## Screenshots
+
+| Overview & Risk Breakdown | Targets & Deployment Providers |
+|---|---|
+| ![Cerberus Overview](docs/design/screenshots/overview.jpg) | ![Targets & Deployment Providers](docs/design/screenshots/targets-providers.jpg) |
+
+<details>
+<summary><strong>Ranked Findings Table (Exploitability-First Scoring)</strong></summary>
+
+![Ranked Findings](docs/design/screenshots/findings.jpg)
+
+</details>
 
 ## Table of Contents
+- [Screenshots](#screenshots)
 - [Documentation](#documentation)
 - [Problem Statement](#problem-statement)
 - [What Cerberus Does](#what-cerberus-does)
