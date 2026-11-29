@@ -78,11 +78,14 @@ export function FindingDetail({
               Close<span className="sr-only"> finding detail</span>
             </button>
           </div>
-          <p className="muted mono">{detail.cve_id}</p>
+          <p className="muted mono">
+            {detail.cve_id}
+            {detail.domain && <> · {detail.domain}</>}
+          </p>
 
           <div className="cluster">
             <RiskScore score={detail.risk_score} />
-            <ExploitBadge kev={detail.kev_listed} poc={detail.has_public_exploit} />
+            <ExploitBadge tier={detail.exploitability.tier} />
             <DetectionBadge method={detail.detection_method} />
             <StatusBadge status={detail.status} />
           </div>
@@ -95,6 +98,22 @@ export function FindingDetail({
           <section aria-labelledby={`${statusId}-matters`}>
             <h3 id={`${statusId}-matters`} className="field-label">Why does it matter?</h3>
             <p className="reasoning-text">{explanation.why_it_matters}</p>
+          </section>
+
+          {/* The question everyone asks next: is anyone actually using this? Four tiers from
+              scoring/exploitability.py, built only from CISA KEV, EPSS and whether public
+              exploit code is known. It describes exploitability and never supplies an exploit. */}
+          <section aria-labelledby={`${statusId}-exploit`} className={`exploit-panel exploit-panel-${detail.exploitability.tier}`}>
+            <h3 id={`${statusId}-exploit`} className="field-label">Can anyone actually exploit this?</h3>
+            <p className="reasoning-text"><strong>{detail.exploitability.label}.</strong> {detail.exploitability.summary}</p>
+            <dl className="stacked-facts">
+              <dt>Evidence</dt>
+              <dd>{detail.exploitability.evidence}</dd>
+              <dt>What an attacker gains</dt>
+              <dd>{detail.exploitability.impact}</dd>
+              <dt>How urgent</dt>
+              <dd>{detail.exploitability.urgency}</dd>
+            </dl>
           </section>
 
           <section aria-labelledby={`${statusId}-detected`}>

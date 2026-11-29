@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from "react";
-import { listFindings } from "../api";
+import { listDomains, listFindings } from "../api";
 import { fixed1, percent } from "../lib/format";
 import { toHash, useRoute } from "../lib/router";
 import { useApi } from "../lib/useApi";
+import type { Domain } from "../types";
 import { FindingDetail } from "./FindingDetail";
 import {
   DetectionBadge,
@@ -30,7 +31,18 @@ const STATUS_OPTIONS = [
 
 export function FindingsView() {
   const { params, patch, navigate } = useRoute();
-  const ids = { search: useId(), status: useId(), detection: useId(), min: useId() };
+  const ids = { search: useId(), status: useId(), detection: useId(), min: useId(),
+                domain: useId(), exploit: useId() };
+  // Verified domains, for the filter. Loaded once; a failure here must not take the page
+  // down, so the selector simply does not appear.
+  const [domains, setDomains] = useState<Domain[]>([]);
+  useEffect(() => {
+    const c = new AbortController();
+    listDomains(c.signal)
+      .then((d) => setDomains(d.filter((x) => x.verification_status === "verified")))
+      .catch(() => undefined);
+    return () => c.abort();
+  }, []);
 
   const q = params.get("q") ?? "";
   const status = params.get("status") ?? "active";
@@ -38,6 +50,8 @@ export function FindingsView() {
   const kevOnly = params.get("kev") === "1";
   const minRisk = params.get("min") ?? "";
   const assetId = params.get("asset") ?? "";
+  const domainId = params.get("domain") ?? "";
+  const exploitability = params.get("exploit") ?? "";
   const sort = params.get("sort") ?? "risk_score";
   const order = params.get("order") ?? "desc";
   const page = Math.max(1, Number(params.get("page") ?? "1") || 1);
@@ -56,13 +70,17 @@ export function FindingsView() {
   const { data, error, loading, reload } = useApi(
     (signal) =>
       listFindings(
-        { q, status: status === "all" ? undefined : status, detection, assetId, kevOnly, minRisk, sort, order, page },
+        { q, status: status === "all" ? undefined : status, detection, assetId, domainId,
+          exploitability, kevOnly, minRisk, sort, order, page },
         signal,
       ),
-    [q, status, detection, assetId, kevOnly, minRisk, sort, order, page],
+    [q, status, detection, assetId, domainId, exploitability, kevOnly, minRisk, sort, order, page],
   );
 
-  const filtered = Boolean(q || status !== "active" || detection || kevOnly || minRisk || assetId);
+  const filtered = Boolean(
+    q || status !== "active" || detection || kevOnly || minRisk || assetId || domainId || exploitability,
+  );
+  const activeDomain = domains.find((d) => d.id === domainId);
   const items = data?.items ?? [];
 
   const onSort = (field: string) => {
@@ -92,6 +110,35 @@ export function FindingsView() {
           <label className="field-label" htmlFor={ids.search}>Search CVE or host</label>
           <input id={ids.search} type="search" className="input" value={search} placeholder="CVE-2021-41773 or api.example.com" onChange={(e) => setSearch(e.target.value)} />
         </div>
+        {domains.length > 1 && (
+          <div className="field">
+            <label className="field-label" htmlFor={ids.domain}>Domain</label>
+            <select
+              id={ids.domain}
+              className="select"
+              value={domainId}
+              onChange={(e) => patch({ domain: e.target.value || undefined, page: undefined, finding: undefined, asset: undefined })}
+            >
+              <option value="">Every domain</option>
+              {domains.map((d) => <option key={d.id} value={d.id}>{d.domain}</option>)}
+            </select>
+          </div>
+        )}
+        <div className="field">
+          <label className="field-label" htmlFor={ids.exploit}>Exploitability</label>
+          <select
+            id={ids.exploit}
+            className="select"
+            value={exploitability}
+            onChange={(e) => patch({ exploit: e.target.value || undefined, page: undefined, finding: undefined })}
+          >
+            <option value="">Any</option>
+            <option value="actively_exploited">Actively exploited</option>
+            <option value="public_exploit">Public exploit available</option>
+            <option value="probable">Likely target</option>
+            <option value="theoretical">No known exploitation</option>
+          </select>
+        </div>
         <div className="field">
           <label className="field-label" htmlFor={ids.status}>Status</label>
           <select id={ids.status} className="select" value={status} onChange={(e) => patch({ status: e.target.value === "active" ? undefined : e.target.value, page: undefined, finding: undefined })}>
@@ -118,6 +165,13 @@ export function FindingsView() {
           <button type="button" className="btn btn-ghost btn-sm" onClick={clearFilters}>Clear filters</button>
         )}
       </form>
+
+      {activeDomain && (
+        <p className="legend" role="status">
+          Showing findings for <strong className="mono">{activeDomain.domain}</strong> only.{" "}
+          <a href={toHash("findings", {})}>Show every domain</a>
+        </p>
+      )}
 
       {assetId && items[0] && (
         <p className="legend" role="status">
@@ -191,7 +245,7 @@ export function FindingsView() {
                         </button>
                         {f.reasoning && <p className="clamp">{f.reasoning}</p>}
                       </td>
-                      <td><ExploitBadge kev={f.kev_listed} /></td>
+                      <td><ExploitBadge tier={f.exploitability} short /></td>
                       <td className="col-evidence"><DetectionBadge method={f.detection_method} /></td>
                       <td className="num muted">{fixed1(f.cvss_score)}</td>
                       <td className="num muted">{percent(f.epss_score)}</td>

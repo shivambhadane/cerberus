@@ -343,7 +343,7 @@ export function OverviewView() {
                     </span>
                     <span className="where">{f.asset}</span>
                     <span className="cluster">
-                      <ExploitBadge kev={f.kev_listed} />
+                      <ExploitBadge tier={f.exploitability} short />
                       <DetectionBadge method={f.detection_method} />
                     </span>
                     {f.reasoning && <span className="clamp">{f.reasoning}</span>}

@@ -18,7 +18,10 @@ function CopyCode({ text, what }: { text: string; what: string }) {
   }
   return (
     <div className="code-block-wrapper">
-      <pre className="code-snippet">
+      {/* tabIndex: the block scrolls horizontally, and a scrollable region that cannot be
+          focused is unreachable for anyone navigating by keyboard (axe
+          scrollable-region-focusable). */}
+      <pre className="code-snippet" tabIndex={0}>
         <code>{text}</code>
       </pre>
       <button
@@ -75,9 +78,9 @@ function TestbedCard({
               </Badge>
             ))}
           </div>
-          <h3 id={`testbed-${target.id}`} className="testbed-title">
+          <h2 id={`testbed-${target.id}`} className="testbed-title">
             {target.name}
-          </h3>
+          </h2>
           <p className="mono muted text-sm">{target.domain}{target.ports && target.ports.length > 0 ? ` (port ${target.ports.join(", ")})` : ""}</p>
         </div>
         <div className="testbed-action">

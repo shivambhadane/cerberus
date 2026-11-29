@@ -24,6 +24,7 @@ import type {
   ProviderInfo,
   Scan,
   SourceStatus,
+  SurfaceMap,
   TestbedTarget,
   User,
   VerifyResult,
@@ -315,6 +316,8 @@ export async function listFindings(f: FindingQuery, signal?: AbortSignal): Promi
       status: f.status,
       detection_method: f.detection,
       asset_id: f.assetId,
+      domain_id: f.domainId,
+      exploitability: f.exploitability,
       kev_only: f.kevOnly,
       min_risk_score: f.minRisk,
       sort: f.sort,
@@ -332,6 +335,9 @@ export const getFinding = (id: string, signal?: AbortSignal) =>
 
 export const updateFindingStatus = (id: string, status: string) =>
   request<FindingDetail>(`/api/v1/findings/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+
+export const getSurface = (signal?: AbortSignal) =>
+  request<SurfaceMap>("/api/v1/surface", { signal });
 
 export async function listAssets(page = 1, signal?: AbortSignal): Promise<Page<Asset>> {
   const data = await request<{ total: number; assets: Asset[] }>(

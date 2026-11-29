@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from core.db import migrate
-from core.models import Asset, Domain, Scan, Tenant, User
+from core.models import Asset, Domain, Scan, Tenant, User, utcnow
 from core.ownership import OwnershipError, check_scan_allowed, normalize_domain, normalize_email
 
 
@@ -240,12 +240,81 @@ def test_claiming_assigns_only_unowned_rows(session):
     ])
     session.flush()
 
-    assert module.claim(session, "ME@example.com") == (1, 1)
+    # (scans, assets, attached) - nothing is attached here because this account has no
+    # verified domain for the hostname to match.
+    assert module.claim(session, "ME@example.com") == (1, 1, 0)
     assert {s.target_domain: s.user_id for s in session.query(Scan)} == {
         "legacy.example": me.id, "theirs.example": other.id}
     assert {a.hostname: a.user_id for a in session.query(Asset)} == {
         "legacy.example": me.id, "theirs.example": other.id}
-    assert module.claim(session, "me@example.com") == (0, 0)  # safe to repeat
+    assert module.claim(session, "me@example.com") == (0, 0, 0)  # safe to repeat
 
     with pytest.raises(LookupError, match="Register"):
         module.claim(session, "nobody@example.com")
+
+
+def test_claiming_attributes_an_asset_to_the_domain_it_belongs_to(session):
+    """An asset with no domain_id can only be filed under "unattributed", which is what makes
+    several domains' findings look like one pile. Where exactly one verified domain owns the
+    hostname, the claim attaches it - by the same suffix rule core/scope.py uses."""
+    import importlib.util
+    import pathlib as _pathlib
+
+    spec = importlib.util.spec_from_file_location(
+        "claim_legacy", _pathlib.Path("scripts/claim_legacy.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    tenant = Tenant(name="t")
+    session.add(tenant)
+    session.flush()
+    me = make_user(session, "me@example.com")
+    owned = Domain(user_id=me.id, domain="example.com", verification_method="dns_txt",
+                   verification_status="verified", verified_at=utcnow())
+    pending = Domain(user_id=me.id, domain="other.test", verification_method="dns_txt",
+                     verification_status="pending")
+    session.add_all([owned, pending])
+    session.flush()
+    session.add_all([
+        Asset(tenant_id=tenant.id, hostname="api.example.com", port=443),   # subdomain -> attach
+        Asset(tenant_id=tenant.id, hostname="example.com", port=80),        # exact -> attach
+        Asset(tenant_id=tenant.id, hostname="unrelated.net", port=80),      # no match -> leave
+        Asset(tenant_id=tenant.id, hostname="www.other.test", port=80),     # unverified -> leave
+    ])
+    session.flush()
+
+    scans, assets, attached = module.claim(session, "me@example.com")
+    assert (scans, assets, attached) == (0, 4, 2)
+
+    got = {a.hostname: a.domain_id for a in session.query(Asset)}
+    assert got["api.example.com"] == owned.id
+    assert got["example.com"] == owned.id
+    assert got["unrelated.net"] is None
+    assert got["www.other.test"] is None, "an unverified domain must not claim anything"
+
+
+def test_claiming_refuses_to_choose_between_two_domains_that_both_match(session):
+    """example.com and api.example.com both own api.example.com. Picking one would be a guess,
+    so the asset stays unattributed and the dashboard says so."""
+    import importlib.util
+    import pathlib as _pathlib
+
+    spec = importlib.util.spec_from_file_location(
+        "claim_legacy", _pathlib.Path("scripts/claim_legacy.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    tenant = Tenant(name="t")
+    session.add(tenant)
+    session.flush()
+    me = make_user(session, "me@example.com")
+    for name in ("example.com", "api.example.com"):
+        session.add(Domain(user_id=me.id, domain=name, verification_method="dns_txt",
+                           verification_status="verified", verified_at=utcnow()))
+    session.flush()
+    session.add(Asset(tenant_id=tenant.id, hostname="api.example.com", port=443))
+    session.flush()
+
+    _scans, _assets, attached = module.claim(session, "me@example.com")
+    assert attached == 0
+    assert session.query(Asset).one().domain_id is None

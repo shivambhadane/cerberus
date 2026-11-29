@@ -266,7 +266,14 @@ code, .mono { font-family: var(--font-mono); font-size: var(--text-sm); }
 .toolbar .grow { flex: 1 1 14rem; }
 
 /* Table. The wrapper scrolls (and is focusable, so keyboard users can scroll it). */
-.table-wrap { overflow-x: auto; border-radius: var(--radius); }
+/* `position: relative` is load-bearing, not decoration. An absolutely-positioned descendant is
+   clipped by an ancestor's `overflow` only when that ancestor is itself positioned; against a
+   static one it escapes and is laid out against a higher containing block. Every row here holds
+   `.sr-only` spans (position: absolute), so without this they were positioned against the page
+   rather than the scroll box and pushed the ROOT scroll width out - 187px of horizontal page
+   scroll on #/scans and 312px on #/assets at 390px wide, while `document.body` stayed exactly
+   390px, which is why it looked like a table-width problem and was not. */
+.table-wrap { position: relative; overflow-x: auto; border-radius: var(--radius); }
 .table { width: 100%; border-collapse: collapse; }
 .table caption { text-align: left; }
 .table th {
@@ -1425,17 +1432,95 @@ svg.icon {
   font-size: 0.75rem;
   padding: 2px 8px;
   height: auto;
+  /* This button sits ON the dark code block, so it cannot inherit .btn-ghost's light-theme
+     accent (#1d4ed8 on #090d13 measured 2.9:1). A light foreground on that background is
+     15.8:1. The focus ring is lightened to stay visible against the same dark surface. */
+  color: #e2e8f0;
 }
+.copy-code-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.1); }
+.copy-code-btn:focus-visible { outline-color: #e2e8f0; }
 .testbed-flaws {
   margin-top: var(--space-1);
 }
 .testbed-flaw-pill {
   display: inline-block;
-  background: rgba(249, 115, 22, 0.08);
-  border: 1px solid rgba(249, 115, 22, 0.25);
-  color: #fb923c;
+  /* was #fb923c on an 8%-orange tint: 2.09:1, well under the 4.5:1 this 11px text needs.
+     --warning-text on --warning-bg is the system's own pairing and measures 6.8:1. */
+  background: var(--warning-bg);
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  color: var(--warning-text);
   font-size: 0.6875rem;
   font-weight: 500;
   padding: 2px 6px;
   border-radius: var(--radius-sm);
 }
+
+/* --- attack surface map ----------------------------------------------------------------
+   The map groups by domain so several domains' findings can be told apart. The exploitability
+   bar is the one piece of pure visual encoding on the screen, so it carries an aria-label with
+   the same counts spelled out and a text key underneath - it never communicates by colour alone. */
+
+.exploit-bar {
+  display: flex; height: 8px; border-radius: 999px; overflow: hidden;
+  background: var(--surface-2); gap: 2px;
+}
+.exploit-seg { display: block; min-width: 4px; }
+.exploit-actively_exploited { background: var(--danger); }
+.exploit-public_exploit     { background: var(--warning); }
+.exploit-probable           { background: #c8a21a; }
+.exploit-theoretical        { background: var(--border-strong); }
+
+.exploit-key {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: var(--text-xs); color: var(--text-muted);
+}
+.exploit-dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+
+.tech-chip {
+  display: inline-flex; align-items: baseline; gap: 5px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 2px 8px; font-size: var(--text-xs);
+}
+.tech-chip-count { color: var(--text-muted); }
+
+.surface-hosts { display: flex; flex-direction: column; gap: var(--space-3); }
+.surface-host { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.surface-host-head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-2);
+  padding: var(--space-2) var(--space-3); background: var(--surface-2);
+  border-bottom: 1px solid var(--border); flex-wrap: wrap;
+}
+.surface-host-name { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.surface-host-name strong { word-break: break-all; }
+
+.surface-service {
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+.surface-service:last-child { border-bottom: 0; }
+.surface-port { flex: 0 0 auto; font-weight: 600; color: var(--text-muted); }
+.surface-tech { display: flex; flex-direction: column; gap: 1px; flex: 1 1 12rem; min-width: 0; }
+.surface-tech .mono { word-break: break-all; }
+.surface-service-meta { flex: 0 0 auto; margin-left: auto; }
+
+/* The exploitability panel is tinted by tier so the most urgent case is visible before
+   reading, but the tier is always spelled out in the text too - colour is never the only cue. */
+.exploit-panel {
+  border-left: 3px solid var(--border-strong);
+  padding-left: var(--space-3);
+}
+.exploit-panel-actively_exploited { border-left-color: var(--danger); }
+.exploit-panel-public_exploit     { border-left-color: var(--warning); }
+.exploit-panel-probable           { border-left-color: #c8a21a; }
+.exploit-panel-theoretical        { border-left-color: var(--border-strong); }
+
+/* Label-above-value for facts whose values are sentences rather than short tokens. `.kv` is a
+   two-column grid with a monospace value, which squeezes prose to a word per line inside the
+   narrow finding drawer. */
+.stacked-facts { margin: var(--space-2) 0 0; }
+.stacked-facts dt {
+  color: var(--text-muted); font-size: var(--text-xs); font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.06em; margin-top: var(--space-2);
+}
+.stacked-facts dd { margin: 2px 0 0; font-size: var(--text-sm); line-height: 1.55; }

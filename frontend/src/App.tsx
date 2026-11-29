@@ -209,7 +209,7 @@ export default function App() {
               {tab === "evidence" && <ObservationsView />}
               {tab === "profile" && <ProfileView user={auth.user} onSignOut={() => void signOut()} />}
               {tab === "admin" && (
-                auth.user.is_admin ? <AdminView /> : <EmptyState title="Not found">That page does not exist.</EmptyState>
+                auth.user.is_admin ? <AdminView /> : <EmptyState level={1} title="Not found">That page does not exist.</EmptyState>
               )}
             </div>
           </main>

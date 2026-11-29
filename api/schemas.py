@@ -226,6 +226,8 @@ class CriticalityUpdate(BaseModel):
 
 class AssetOut(BaseModel):
     id: str
+    domain_id: str | None = None
+    domain: str | None = None
     hostname: str
     ip_address: str | None
     port: int
@@ -249,6 +251,11 @@ class FindingOut(BaseModel):
     id: str
     asset_id: str
     asset: str
+    # The verified domain this finding sits under, resolved through its asset. Null only for
+    # assets discovered before domains existed (CLI scans with no owner), which the dashboard
+    # shows as "unattributed" rather than silently folding into whichever domain is on screen.
+    domain_id: str | None = None
+    domain: str | None = None
     cve_id: str
     cvss_score: float | None
     kev_listed: bool
@@ -260,6 +267,8 @@ class FindingOut(BaseModel):
     detection_method: str
     detected_by_tool: str | None
     detected_at: UtcDatetime
+    #: actively_exploited | public_exploit | probable | theoretical (scoring/exploitability.py)
+    exploitability: str = "theoretical"
 
 
 class FindingList(BaseModel):
@@ -304,8 +313,22 @@ class FindingExplanationOut(BaseModel):
     how_to_verify: str
 
 
+class ExploitabilityOut(BaseModel):
+    """Whether anyone is actually exploiting this, and what that means - see
+    scoring/exploitability.py. Describes exploitability; contains no exploit."""
+
+    tier: str
+    label: str
+    summary: str
+    evidence: str
+    impact: str
+    urgency: str
+
+
 class FindingDetail(BaseModel):
     id: str
+    domain_id: str | None = None
+    domain: str | None = None
     asset: AssetRef
     cve_id: str
     cvss_score: float | None
@@ -324,6 +347,7 @@ class FindingDetail(BaseModel):
     detected_by_tool: str | None
     evidence: str | None
     detected_at: UtcDatetime
+    exploitability: ExploitabilityOut
     explanation: FindingExplanationOut
 
 
@@ -441,3 +465,71 @@ class ProviderVerifyRequest(BaseModel):
 class Disconnected(BaseModel):
     disconnected: bool = True
     targets_reset: int
+
+
+# --- attack surface map (api/surface.py) ------------------------------------------------
+
+class SurfaceTotals(BaseModel):
+    """Counts rolled up for one domain. Exploitability tiers and risk bands are both here
+    because they answer different questions: the tier says whether anyone is attacking it,
+    the band says how bad it would be."""
+
+    hosts: int = 0
+    services: int = 0
+    open_ports: int = 0
+    findings: int = 0
+    actively_exploited: int = 0
+    public_exploit: int = 0
+    probable: int = 0
+    theoretical: int = 0
+    critical: int = 0
+    high: int = 0
+    medium: int = 0
+    low: int = 0
+
+
+class SurfaceTechOut(BaseModel):
+    name: str
+    count: int
+
+
+class SurfaceServiceOut(BaseModel):
+    """One open port on one host, with what is listening on it."""
+
+    asset_id: str
+    port: int
+    protocol: str
+    technology: str | None = None
+    criticality: str | None = None
+    discovered_by_tool: str | None = None
+    finding_count: int = 0
+    #: The most urgent exploitability tier among this service's findings, or null if it has none.
+    worst_exploitability: str | None = None
+    last_seen_at: UtcDatetime
+
+
+class SurfaceHostOut(BaseModel):
+    hostname: str
+    ip_address: str | None = None
+    services: list[SurfaceServiceOut]
+    finding_count: int = 0
+    worst_exploitability: str | None = None
+
+
+class SurfaceDomainOut(BaseModel):
+    #: Null for the `unattributed` group - assets discovered before domains existed.
+    id: str | None = None
+    domain: str | None = None
+    verification_method: str | None = None
+    verified_at: UtcDatetime | None = None
+    provider: str | None = None
+    totals: SurfaceTotals
+    tech_stack: list[SurfaceTechOut]
+    hosts: list[SurfaceHostOut]
+
+
+class SurfaceMap(BaseModel):
+    domains: list[SurfaceDomainOut]
+    #: Assets with no domain, kept separate rather than guessed into one.
+    unattributed: SurfaceDomainOut | None = None
+    total_domains: int = 0

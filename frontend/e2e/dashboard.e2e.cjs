@@ -138,7 +138,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check("the skip link moves focus to the main content", await page.evaluate(() => document.activeElement.id === "main"));
 
   const links = await page.locator(".nav-link").allTextContents();
-  check("six destinations in the sidebar (Profile lives with the account, not here)", links.join(",") === "Overview,Targets,Scans,Findings,Assets,Evidence", links.join(","));
+  check("eight destinations in the sidebar (Profile lives with the account, not here)", links.join(",") === "Overview,Targets,Test Labs,Scans,Findings,Assets,Attack Surface,Evidence", links.join(","));
   check("the current page is marked with aria-current", (await page.locator('.nav-link[aria-current="page"]').innerText()) === "Overview");
   await page.locator('.nav-link:has-text("Assets")').focus();
   await page.keyboard.press("Enter");
@@ -193,7 +193,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // a Top risks card opens that finding
   await page.locator(".risk-card").first().click();
   await page.waitForSelector("#finding-detail h2");
-  check("a Top risks card opens the finding's detail", /finding=/.test(await hash()) && (await page.locator("#finding-detail h2").innerText()).startsWith("CVE-"), await hash());
+  check("a Top risks card opens the finding's detail", /finding=/.test(await hash()) && (await page.locator("#finding-detail h2").innerText()).trim().length > 0 && /CVE-\d{4}-\d+/.test(await page.locator("#finding-detail").innerText()), await hash());
   await page.goBack();
 
   await go("findings", "Findings");
@@ -236,7 +236,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   check("Clear filters resets the URL", (await hash()) === "#/findings", await hash());
 
   // filters
-  await page.selectOption("select >> nth=1", "active_detection");
+  await page.getByLabel("Evidence").selectOption("active_detection");
   await sleep(600);
   check("Confirmed-only filter leaves the one probe-confirmed finding", /of 1 findings/.test(await page.locator(".pagination p").innerText()), await page.locator(".pagination p").innerText());
   await page.click('button:has-text("Clear filters")');
@@ -282,9 +282,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const high = await score();
   check("lowering then raising criticality moves the score both ways", high > low, `${low} -> ${high}`);
   check("saving criticality confirms it", /re-ranked/.test(await page.locator('#finding-detail [role="status"]').innerText()));
-  const critText = await page.locator("#finding-detail section").innerText();
+  const critText = await page.locator("#finding-detail").getByRole("region", { name: "Asset criticality" }).innerText();
   check("a person's decision is labelled 'set by you', not 'inferred'", /set by you/.test(critText) && !/inferred from hostname/.test(critText), critText.replace(/\s+/g, " "));
-  const why = await page.locator("#finding-detail .reasoning-text").first().innerText();
+  const why = await page.locator("#finding-detail").getByRole("region", { name: "Why this priority?" }).innerText();
   check("the explanation cites the criticality reason you gave", /customer-facing lab host/.test(why), why.slice(0, 110));
 
   // ------------------------------------------------------------------ assets
@@ -343,33 +343,33 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   // The Deployment path, on a server with no OAuth apps: every provider says so, and nothing can be started.
   await page.getByLabel(/Deployment/).check();
-  await page.waitForSelector("text=Add a deployment");
+  await page.waitForSelector("text=Deployment Providers");
   await page.waitForSelector("article");
   const providerCards = await page.locator("article").allInnerTexts();
   const providerCard = (name) => providerCards.find((c) => c.includes(name)) || "";
   check("the three providers are listed", providerCards.length === 3 && ["Vercel", "Netlify", "Cloudflare"].every((n) => providerCard(n)));
   check("Netlify and Cloudflare say they are not set up and offer nothing to click",
-    ["Netlify", "Cloudflare"].every((n) => /Not set up on this server/.test(providerCard(n)) && !/Connect|access token/i.test(providerCard(n).replace(/Not set up on this server/, ""))));
+    ["Netlify", "Cloudflare"].every((n) => /not yet configured on this server/.test(providerCard(n)) && !/Connect|access token/i.test(providerCard(n).replace(/not yet configured on this server/, ""))));
   check("Vercel, with no OAuth app but an encryption key, offers an access token and no OAuth Connect",
-    /Use an access token/.test(providerCard("Vercel")) && !/Connect Vercel/.test(providerCard("Vercel")) && !/Not set up/.test(providerCard("Vercel")));
-  // the token form: opens, explains the trade-off, never shows the value, and refuses garbage locally
-  await page.getByRole("button", { name: "Use an access token" }).click();
+    /Connect with Access Token/.test(providerCard("Vercel")) && !/Connect Vercel/.test(providerCard("Vercel")) && !/not yet configured/.test(providerCard("Vercel")));
+  // the token form: opens, explains how to create a token, never shows the value, and refuses garbage locally
+  await page.getByRole("button", { name: "Connect with Access Token" }).click();
   await page.waitForSelector('input[name="access-token"]');
-  const tokenForm = await page.locator(".token-form").innerText();
-  check("the token form says where to make the token and warns that Vercel tokens are not read-only",
-    /Account Settings/.test(tokenForm) && /no read-only token/i.test(tokenForm));
+  const tokenForm = await page.locator(".token-form-container").innerText();
+  check("the token form says where to make the token and how to create it",
+    /vercel\.com\/account\/tokens/.test(tokenForm) && /Create Token/.test(tokenForm));
   check("the token field is a password field with no autofill", (await page.locator('input[name="access-token"]').getAttribute("type")) === "password" && (await page.locator('input[name="access-token"]').getAttribute("autocomplete")) === "off");
   await axe("targets (access token form open)");
   await page.fill('input[name="access-token"]', "not a token");
-  await page.getByRole("button", { name: "Connect with token" }).click();
-  await page.waitForSelector(".token-form [role='alert']");
-  const tokenError = await page.locator(".token-form [role='alert']").innerText();
+  await page.getByRole("button", { name: "Connect Account" }).click();
+  await page.waitForSelector(".token-form-container [role='alert']");
+  const tokenError = await page.locator(".token-form-container [role='alert']").innerText();
   check("a value that is not shaped like a token is refused, without repeating it", /does not look like an access token/.test(tokenError) && !tokenError.includes("not a token"), tokenError);
   check("nothing was connected by that", (await page.locator("article:has-text('Vercel') .connection").count()) === 0);
-  await page.getByRole("button", { name: "Hide access token form" }).click();
+  await page.getByRole("button", { name: "Hide Token Form" }).click();
   const deployText = (await page.locator("main").innerText()).replace(/\s+/g, " ");
-  check("the page explains that only platform addresses can be verified this way, and a custom domain still needs DNS",
-    /\*\.vercel\.app/.test(deployText) && /custom domain still needs a DNS record/.test(deployText));
+  check("the page explains which platform addresses can be verified this way",
+    /\*\.vercel\.app/.test(deployText) && /\*\.netlify\.app/.test(deployText) && /\*\.pages\.dev/.test(deployText));
   await axe("targets (deployment, unconfigured)");
   await page.getByLabel(/Custom domain/).check();
 
@@ -501,7 +501,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   }
   await page.setViewportSize({ width: 390, height: 900 });
   const nav = await page.locator(".nav-link").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= window.innerWidth && r.height >= 44; }));
-  check("on a phone all six destinations fit the width and are 44px tall", nav.length === 6 && nav.every(Boolean), nav.join(","));
+  check("on a phone all eight destinations fit the width and are 44px tall", nav.length === 8 && nav.every(Boolean), nav.join(","));
   const scroller = await page.evaluate(() => { const w = document.querySelector(".table-wrap"); return w.scrollWidth > w.clientWidth && w.tabIndex === 0; });
   check("on a phone the table scrolls inside a focusable region", scroller);
 

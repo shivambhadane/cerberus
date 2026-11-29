@@ -29,23 +29,43 @@ export function RiskScore({ score }: { score: number | null }) {
   );
 }
 
-/** Whether attackers are known to be using this weakness. */
-export function ExploitBadge({ kev, poc }: { kev: boolean; poc?: boolean }) {
-  if (kev)
-    return (
-      <Badge tone="danger">
-        <span aria-hidden="true">KEV</span>
-        <span className="sr-only">Actively exploited, listed in the CISA KEV catalogue</span>
+/** How much evidence there is that something is actually being exploited.
+ *  Four tiers, worst first - see scoring/exploitability.py. The wording is deliberately the
+ *  same on every screen so "actively exploited" always means the one specific thing. */
+export const EXPLOITABILITY: Record<
+  string,
+  { label: string; tone: Tone; short: string; blurb: string }
+> = {
+  actively_exploited: {
+    label: "Actively exploited", tone: "danger", short: "In the wild",
+    blurb: "Confirmed in use by attackers right now (CISA KEV).",
+  },
+  public_exploit: {
+    label: "Public exploit", tone: "warning", short: "Exploit public",
+    blurb: "Working exploit code is publicly available.",
+  },
+  probable: {
+    label: "Likely target", tone: "warning", short: "Likely",
+    blurb: "No public exploit, but a high predicted chance of attack.",
+  },
+  theoretical: {
+    label: "No known exploitation", tone: "neutral", short: "Theoretical",
+    blurb: "A real weakness, but nothing suggests it is being used.",
+  },
+};
+
+export function ExploitBadge({ tier, short }: { tier: string | null; short?: boolean }) {
+  if (!tier) return null;
+  const meta = EXPLOITABILITY[tier];
+  if (!meta) return null;
+  return (
+    <span title={meta.blurb}>
+      <Badge tone={meta.tone}>
+        <span aria-hidden="true">{short ? meta.short : meta.label}</span>
+        <span className="sr-only">{meta.label}. {meta.blurb}</span>
       </Badge>
-    );
-  if (poc)
-    return (
-      <Badge tone="warning">
-        <span aria-hidden="true">PoC</span>
-        <span className="sr-only">Public proof-of-concept exploit exists</span>
-      </Badge>
-    );
-  return <Badge tone="neutral">No known exploitation</Badge>;
+    </span>
+  );
 }
 
 /**
@@ -135,10 +155,12 @@ export function EmptyState({
   title: string;
   children: ReactNode;
   action?: ReactNode;
-  /** Heading level: 2 when the empty state stands alone under the page title, 3 inside a titled section. */
-  level?: 2 | 3;
+  /** Heading level: 1 when the empty state IS the whole page (a not-found, say, which still needs
+   *  the one h1 every page is required to have), 2 when it stands alone under the page title,
+   *  3 inside a titled section. */
+  level?: 1 | 2 | 3;
 }) {
-  const Heading = level === 2 ? "h2" : "h3";
+  const Heading = `h${level}` as "h1" | "h2" | "h3";
   return (
     <div className="empty">
       <Heading>{title}</Heading>

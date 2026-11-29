@@ -2,13 +2,16 @@
 
 What was built against the V1 scope, what was verified and how, and what was not. Everything below was
 measured on this machine on 2026-10-03; where a claim could not be verified it says so instead of
-rounding up. Nothing in this report has been committed — see [§11](#11-commit-commands) for the commands.
+rounding up. The work is committed but **not pushed**, and the branch has diverged from the remote — see
+[§11](#11-git-state).
 
 ---
 
 ## 1. Files changed
 
-**New files (9):**
+Committed as `a9a73f7` and `10c3ea9`. File counts below are against the state before this work began.
+
+**New files (10):**
 
 | File | What it is |
 | --- | --- |
@@ -261,17 +264,17 @@ was created in the real Firebase project.
 
 **In this work:**
 
-1. **Cloudflare's refresh exchange has not been exercised.** The connection, the project listing, the verification and the encrypted storage of both tokens are all verified live, but Cloudflare's access token lasts an hour and the scan that would have triggered a renewal was created before it expired. So the stored refresh token has never actually been redeemed. See [§5](#5-provider-integrations-implemented).
+1. **Cloudflare's refresh exchange has not been exercised against Cloudflare itself.** The connection, the project listing, the verification and the encrypted storage of both tokens are all verified live, but its access token lasts an hour and no live scan has yet been made after one had lapsed, so the stored refresh token has never been redeemed by the real endpoint. The *code* path is no longer untested: `core/provider_service.py::load_tokens` — which decides whether to renew and has to persist the result encrypted — had **no coverage at all**, and now has 10 tests (`tests/test_provider_refresh.py`) covering the margin, write-back, carrying forward a refresh token the provider does not re-issue, and every failure leaving the stored credentials intact. Each was mutation-checked against a deliberately broken implementation.
 2. **The `scored` count in a scan's progress is not scoped to that scan.** `score_pending_findings` re-scores every finding on the account against current KEV/EPSS data, so a passive scan that found nothing still reports `scored: 414`. The number is real, and narrowing it would mean under-reporting work that did happen — so the dashboard label reads **"Findings re-scored (all targets)"** instead, and `core/pipeline.py` carries a comment saying why. Found by running the passive scan for this report, not by a test.
 3. **`scans.progress` is written by the process running the scan.** Single-process by design, like the rest of the pipeline. With several API workers the stage recording would need revisiting, exactly as `fail_interrupted_scans` already would.
 4. **`AttackSurfaceView` paginates client-side with a 20-page ceiling.** Fine at current data volumes; a very large surface would be truncated. A server-side endpoint was deliberately not added.
 
 **Pre-existing, found during this work and not caused by it:**
 
-5. **Horizontal overflow on `#/scans` at 390px width.** Confirmed pre-existing: it reproduces identically with the row collapsed, before any new content renders.
-6. **Three axe violations on the Test Labs screen.** Untouched by this work.
-7. **A scan row's `started_at` can disagree with when the run actually happened.** Observed live: scan `deaee4ef` on `shivambhadane.pages.dev` has `started_at` of 2026-10-02 20:57 while its `nuclei` process was started at 02:28 the next morning by the API process that began at 02:25:55, which means the dashboard shows a ~5.5-hour duration for a run that is minutes old. I could not find the code path that re-runs an existing scan row — `POST /api/v1/scans` always inserts a new one, there is no retry or delete route and no scheduler — so this is reported as an unexplained observation rather than a diagnosed bug.
-8. **4 high-severity npm advisories** via `firebase` → `@firebase/firestore`. Not in the shipped bundle; `npm audit fix --force` is a breaking change.
+5. ~~Horizontal overflow on `#/scans` at 390px width.~~ **Fixed**, and it was not what it looked like. `#/scans` overflowed by 187px and `#/assets` by 312px, while `document.body` stayed exactly 390px — the overflow was on `<html>`. Cause: `.table-wrap` was `position: static`, and an absolutely-positioned descendant is clipped by an ancestor's `overflow` only when that ancestor is itself positioned. The `.sr-only` spans in every row therefore escaped the scroll box and widened the root. One declaration (`position: relative`) fixed both screens; all 8 tabs now measure 0px of horizontal overflow at 390px.
+6. ~~Three axe violations on the Test Labs screen.~~ **Fixed**, along with two more found while verifying. Test Labs: the vulnerability pills were `#fb923c` on a near-white tint (2.09:1, needs 4.5:1) and now use the design system's own `--warning-text`/`--warning-bg` (6.8:1); the card heading jumped h1→h3 and is now h2; the scrollable `<pre>` is focusable. Also found: the Copy button inherited the light-theme accent while sitting on the dark code block (2.9:1, now 15.8:1), and `#/admin` rendered its not-found state for a non-admin with no `<h1>` at all — `EmptyState` now takes `level={1}` for an empty state that *is* the page. **All 9 screens now report 0 axe violations** (wcag2a, wcag2aa, wcag21aa, best-practice).
+7. ~~A scan row's `started_at` can disagree with when the run actually happened.~~ **Withdrawn — this was a reporting error, not a defect.** An earlier draft flagged scan `deaee4ef` as having started 5.5 hours before the `nuclei` process that belonged to it. The database stores UTC (`core/models.py::utcnow`); `ps` and the desktop clock show IST. The gap was exactly +05:30. In local time the scan ran 02:27:22 → 02:58:14, with nuclei spawning 50 seconds in, which is a normal 31-minute scan. The dashboard was never affected either: `frontend/src/lib/format.ts` already appends `Z` to a zone-less timestamp before parsing, with a comment warning about this precise trap. Nothing to fix; recorded here because the claim appeared in an earlier version of this report.
+8. **4 high-severity npm advisories** via `firebase` → `@firebase/firestore` → `@grpc/grpc-js`. **The vulnerable code is not shipped**, and that was checked rather than assumed: `frontend/src/lib/firebase.ts` imports only from `firebase/app` and `firebase/auth`, and the built bundle contains no firestore implementation and no grpc at all — the only two matches for "firestore" are package-name string constants in firebase/app's internal component registry. `npm audit` reports on the dependency tree, not the bundle, so it flags these regardless. `npm audit fix --force` is a breaking major bump for no change in shipped code.
 
 **Deliberately out of scope** (the spec excludes them): internal/private-network scanning, scanner agents,
 VPC/cloud scanning, SAST/SBOM/dependency/secret scanning, exploitation, brute force, destructive testing,
@@ -370,57 +373,31 @@ now met against a live Cloudflare account. The honest remainder is not an unmet 
 gap in limitation 1 below: the refresh *exchange* has not been exercised yet, only the storing of the
 refresh token.
 
-## 11. Commit commands
+## 11. Git state
 
-Nothing has been committed or pushed. To commit this work:
+This work is **committed** (`10c3ea9 feat(providers): enhance deployment providers and verfication guide`,
+on top of `a9a73f7`). The working tree is clean and there is nothing left to stage.
+
+**It is not pushed, and a plain `git push` will be rejected.** The local branch has diverged from the
+remote — `main...origin/main [ahead 25, behind 24]` — because the history was rewritten: every commit from
+*"Add PRD, API docs, database schema, and rules of engagement"* onward has a new hash.
+
+That divergence was checked rather than assumed, and it is safe:
+
+- All 24 commits on `origin/main` have an identical subject on the local branch, so none of them is work that exists only on the remote.
+- The content matches exactly, not just the subjects: the tree of `origin/main`'s tip (`cf6f1d8`) and of its local equivalent (`a9a73f7`) are the same object, `d416dc5f…`, and `git diff cf6f1d8 a9a73f7` is empty.
+
+So the remote holds nothing the local branch does not. Pushing therefore needs a force, and
+`--force-with-lease` is the right one — it refuses if anything has landed on the remote since this was
+measured, which a bare `--force` would silently overwrite:
 
 ```bash
 cd /home/shivam/Desktop/Projects/cerberus
-
-git add core/scope.py core/pipeline.py core/models.py discovery/runner.py \
-        scoring/explain.py core/config.py providers/cloudflare.py \
-        api/main.py api/schemas.py api/deps.py api/auth.py api/admin.py \
-        migrations/versions/0009_admin_flag.py migrations/versions/0010_scan_progress.py \
-        scripts/grant_admin.py scripts/add_test_target.py \
-        frontend/src/App.tsx frontend/src/api.ts frontend/src/types.ts frontend/src/styles.css \
-        frontend/src/lib/router.ts \
-        frontend/src/components/ScansView.tsx frontend/src/components/FindingDetail.tsx \
-        frontend/src/components/AttackSurfaceView.tsx frontend/src/components/AdminView.tsx \
-        tests/ docs/ README.md frontend/README.md .gitignore
-
-git commit -m "feat(v1): real scan progress, plain-language findings, attack surface, read-only admin
-
-Record genuine per-stage scan progress from the pipeline's own boundaries
-(scans.progress, migration 0010) and render it as a stage checklist that
-distinguishes done, in progress, pending and did-not-run.
-
-Add scoring/explain.py: deterministic finding explanations built only from
-stored fields, which name the detected version and state plainly that no
-confirmed patched version is stored rather than inventing one.
-
-Add an Attack Surface view tracing verified domain to asset to finding,
-frontend-only over existing endpoints.
-
-Replace the requested unauthenticated superuser with an authenticated,
-read-only admin role (users.is_admin, migration 0009) that cannot bypass
-ownership checks and answers 404 to non-admins.
-
-Narrow the Test Labs network grant from allow_private_addresses to
-allow_loopback_only, so a lab target can no longer reach RFC1918 ranges
-or the cloud metadata address.
-
-Also fix two problems found while verifying the above: a blank line in .env
-silently beat the documented default (so every OAuth redirect URI came out as a
-relative path), and scripts/add_test_target.py would mark any domain verified
-with false dns_txt provenance.
-
-46 new tests (738 passed, 5 skipped). Migrations verified on SQLite and
-PostgreSQL 16. Vercel, Netlify and Cloudflare Pages all verified against live
-accounts."
+git push --force-with-lease origin main
 ```
 
-Then, when ready:
+Re-check first if any time has passed, or if anything else may have pushed to this branch:
 
 ```bash
-git push origin main
+git fetch origin && git log --oneline main..origin/main   # must list nothing but the 24 rewritten commits
 ```

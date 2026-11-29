@@ -8,10 +8,10 @@ from datetime import timedelta
 from fastapi import BackgroundTasks, Depends, FastAPI, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import case, delete, func, or_, select
+from sqlalchemy import and_, case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from api import admin, auth, domains
+from api import admin, auth, domains, surface
 from api import providers as provider_routes
 from api.deps import ApiError, current_user, get_session
 from api.schemas import (
@@ -22,6 +22,7 @@ from api.schemas import (
     AssetsOverview,
     CriticalityUpdate,
     EnrichmentStatus,
+    ExploitabilityOut,
     FindingDetail,
     FindingDetectionOut,
     FindingExplanationOut,
@@ -69,6 +70,13 @@ from core.profiles import ProfileViolation, get_profile
 from core.provider_service import ProviderServiceError, recheck_platform_target
 from scoring.engine import RISK_BANDS, score_pending_findings
 from scoring.explain import explain
+from scoring.exploitability import (
+    PROBABLE_EPSS,
+    assess,
+)
+from scoring.exploitability import (
+    tier_for as exploitability_tier,
+)
 
 log = logging.getLogger(__name__)
 
@@ -146,6 +154,7 @@ app.include_router(auth.router)
 app.include_router(domains.router)
 app.include_router(provider_routes.router)
 app.include_router(admin.router)
+app.include_router(surface.router)
 
 
 @app.get("/healthz")
@@ -369,6 +378,24 @@ def set_criticality(
 ACTIVE_FINDING_STATUSES = ("open", "acknowledged")
 
 
+def _exploitability_filter(tier: str):
+    """The SQL equivalent of scoring.exploitability.tier_for, for filtering in the database.
+
+    These two must stay in step - tests/test_exploitability.py checks every tier agrees with the
+    Python version rather than trusting that they were written to match.
+    """
+    kev = CveEnrichment.kev_listed.is_(True)
+    pub = CveEnrichment.has_public_exploit.is_(True)
+    likely = CveEnrichment.epss_score >= PROBABLE_EPSS
+    if tier == "actively_exploited":
+        return kev
+    if tier == "public_exploit":
+        return and_(~kev, pub)
+    if tier == "probable":
+        return and_(~kev, ~pub, likely)
+    return and_(~kev, ~pub, or_(CveEnrichment.epss_score.is_(None), ~likely))
+
+
 def _findings_query(
     user_id: str,
     min_risk_score: float | None,
@@ -377,14 +404,24 @@ def _findings_query(
     statuses: list[str] | None = None,
     detection_method: str | None = None,
     asset_id: str | None = None,
+    domain_id: str | None = None,
+    exploitability: str | None = None,
 ):
+    # Domain is an OUTER join on purpose: an asset discovered before domains existed has no
+    # domain_id, and an inner join would make those findings vanish from the list entirely
+    # rather than show up as unattributed.
     stmt = (
-        select(Finding, CveEnrichment, Asset, AssetCriticality)
+        select(Finding, CveEnrichment, Asset, AssetCriticality, Domain)
         .join(CveEnrichment, Finding.cve_id == CveEnrichment.cve_id)
         .join(Asset, Finding.asset_id == Asset.id)
         .outerjoin(AssetCriticality, AssetCriticality.asset_id == Asset.id)
+        .outerjoin(Domain, Asset.domain_id == Domain.id)
     )
     stmt = stmt.where(Asset.user_id == user_id)
+    if domain_id:
+        stmt = stmt.where(Asset.domain_id == domain_id)
+    if exploitability:
+        stmt = stmt.where(_exploitability_filter(exploitability))
     if min_risk_score is not None:
         stmt = stmt.where(Finding.risk_score >= min_risk_score)
     if kev_only:
@@ -427,6 +464,12 @@ def list_findings(
     ),
     detection_method: str | None = Query(None, pattern="^(version_inference|active_detection)$"),
     asset_id: str | None = None,
+    domain_id: str | None = Query(None, description="only findings under this verified domain"),
+    exploitability: str | None = Query(
+        None,
+        pattern="^(actively_exploited|public_exploit|probable|theoretical)$",
+        description="narrow to one exploitability tier (see EXPLOITABILITY_TIERS)",
+    ),
 ) -> FindingList:
     statuses = None
     if status:
@@ -439,7 +482,10 @@ def list_findings(
         if unknown:
             raise ApiError(400, "invalid_request", f"unknown status: {', '.join(sorted(unknown))}")
 
-    stmt = _findings_query(user.id, min_risk_score, kev_only, q, statuses, detection_method, asset_id)
+    stmt = _findings_query(
+        user.id, min_risk_score, kev_only, q, statuses, detection_method, asset_id,
+        domain_id, exploitability,
+    )
     total = session.scalar(select(func.count()).select_from(stmt.subquery())) or 0
 
     column = SORT_COLUMNS[sort]
@@ -454,6 +500,8 @@ def list_findings(
             id=f.id,
             asset_id=a.id,
             asset=f"{a.hostname}:{a.port}",
+            domain_id=a.domain_id,
+            domain=d.domain if d else None,
             cve_id=c.cve_id,
             cvss_score=c.cvss_score,
             kev_listed=c.kev_listed,
@@ -465,18 +513,20 @@ def list_findings(
             detection_method=f.detection_method,
             detected_by_tool=f.detected_by_tool,
             detected_at=f.detected_at,
+            exploitability=exploitability_tier(c),
         )
-        for f, c, a, crit in rows
+        for f, c, a, crit, d in rows
     ]
     return FindingList(total=total, findings=findings)
 
 
 def _load_finding(session: Session, finding_id: str, user_id: str):
     row = session.execute(
-        select(Finding, CveEnrichment, Asset, AssetCriticality)
+        select(Finding, CveEnrichment, Asset, AssetCriticality, Domain)
         .join(CveEnrichment, Finding.cve_id == CveEnrichment.cve_id)
         .join(Asset, Finding.asset_id == Asset.id)
         .outerjoin(AssetCriticality, AssetCriticality.asset_id == Asset.id)
+        .outerjoin(Domain, Asset.domain_id == Domain.id)
         .where(Finding.id == finding_id, Asset.user_id == user_id)
     ).first()
     if row is None:
@@ -485,10 +535,13 @@ def _load_finding(session: Session, finding_id: str, user_id: str):
 
 
 def _detail(row) -> FindingDetail:
-    f, c, a, crit = row
+    f, c, a, crit, d = row
     explanation = explain(f, c, a, crit)
+    exploit = assess(c, technology=a.technology, port=a.port)
     return FindingDetail(
         id=f.id,
+        domain_id=a.domain_id,
+        domain=d.domain if d else None,
         asset=AssetRef(id=a.id, hostname=a.hostname, port=a.port),
         cve_id=c.cve_id,
         cvss_score=c.cvss_score,
@@ -507,6 +560,10 @@ def _detail(row) -> FindingDetail:
         detected_by_tool=f.detected_by_tool,
         evidence=f.evidence,
         detected_at=f.detected_at,
+        exploitability=ExploitabilityOut(
+            tier=exploit.tier, label=exploit.label, summary=exploit.summary,
+            evidence=exploit.evidence, impact=exploit.impact, urgency=exploit.urgency,
+        ),
         explanation=FindingExplanationOut(
             what_we_found=explanation.what_we_found,
             what_is_the_problem=explanation.what_is_the_problem,

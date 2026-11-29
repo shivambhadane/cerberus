@@ -1,7 +1,16 @@
+/** How much evidence there is that this is actually being exploited, worst first.
+ *  Mirrors scoring/exploitability.py - describes exploitability, never provides an exploit. */
+export type Exploitability = "actively_exploited" | "public_exploit" | "probable" | "theoretical";
+
 export interface Finding {
   id: string;
   asset_id: string;
   asset: string;
+  /** The verified domain this finding sits under. Null for assets discovered before domains
+   *  existed - shown as "unattributed" rather than guessed into a domain. */
+  domain_id: string | null;
+  domain: string | null;
+  exploitability: Exploitability;
   cve_id: string;
   cvss_score: number | null;
   kev_listed: boolean;
@@ -44,7 +53,9 @@ export interface FindingExplanation {
   how_to_verify: string;
 }
 
-export interface FindingDetail extends Omit<Finding, "asset"> {
+// The detail view replaces two of the list fields with richer shapes: the asset becomes an
+// object, and exploitability carries the full assessment rather than just the tier name.
+export interface FindingDetail extends Omit<Finding, "asset" | "exploitability"> {
   asset: { id: string; hostname: string; port: number };
   asset_criticality_source: "heuristic" | "manual" | null;
   asset_criticality_reason: string | null;
@@ -52,6 +63,7 @@ export interface FindingDetail extends Omit<Finding, "asset"> {
   has_public_exploit: boolean;
   description: string | null;
   evidence: string | null;
+  exploitability: ExploitabilityDetail;
   explanation: FindingExplanation;
 }
 
@@ -59,6 +71,8 @@ export type Criticality = "low" | "medium" | "high" | "critical";
 
 export interface Asset {
   id: string;
+  domain_id: string | null;
+  domain: string | null;
   hostname: string;
   ip_address: string | null;
   port: number;
@@ -121,6 +135,8 @@ export interface FindingQuery {
   status?: string;
   detection?: string;
   assetId?: string;
+  domainId?: string;
+  exploitability?: string;
   kevOnly?: boolean;
   minRisk?: string;
   sort?: string;
@@ -292,4 +308,60 @@ export interface TestbedTarget {
   provider_disclaimer?: string;
   already_added: boolean;
   domain_id?: string | null;
+}
+
+
+// --- attack surface map (GET /api/v1/surface) -------------------------------------------
+
+export interface SurfaceTotals {
+  hosts: number; services: number; open_ports: number; findings: number;
+  actively_exploited: number; public_exploit: number; probable: number; theoretical: number;
+  critical: number; high: number; medium: number; low: number;
+}
+
+export interface SurfaceService {
+  asset_id: string;
+  port: number;
+  protocol: string;
+  technology: string | null;
+  criticality: Criticality | null;
+  discovered_by_tool: string | null;
+  finding_count: number;
+  worst_exploitability: Exploitability | null;
+  last_seen_at: string;
+}
+
+export interface SurfaceHost {
+  hostname: string;
+  ip_address: string | null;
+  services: SurfaceService[];
+  finding_count: number;
+  worst_exploitability: Exploitability | null;
+}
+
+export interface SurfaceDomain {
+  /** Null on the `unattributed` group. */
+  id: string | null;
+  domain: string | null;
+  verification_method: string | null;
+  verified_at: string | null;
+  provider: string | null;
+  totals: SurfaceTotals;
+  tech_stack: { name: string; count: number }[];
+  hosts: SurfaceHost[];
+}
+
+export interface SurfaceMap {
+  domains: SurfaceDomain[];
+  unattributed: SurfaceDomain | null;
+  total_domains: number;
+}
+
+export interface ExploitabilityDetail {
+  tier: Exploitability;
+  label: string;
+  summary: string;
+  evidence: string;
+  impact: string;
+  urgency: string;
 }
