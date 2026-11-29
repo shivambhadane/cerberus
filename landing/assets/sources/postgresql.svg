@@ -1,5 +1,9 @@
 <svg width="150" height="36" viewBox="0 0 150 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <ellipse cx="15" cy="18" rx="11" ry="12" stroke="#888" stroke-width="2" fill="none"/>
-      <path d="M9 16C9 12 15 11 15 11M21 16C21 12 15 11 15 11M15 11V25" stroke="#F97316" stroke-width="1.8" stroke-linecap="round"/>
-      <text x="34" y="24" font-family="'Space Grotesk', system-ui, sans-serif" font-weight="700" font-size="16" letter-spacing="0.03em" fill="#333">PostgreSQL</text>
-    </svg>
+  <g transform="translate(5,6)">
+    <path d="M12 2C7.5 2 4 5.2 4 9.5C4 13.5 6.8 16.2 9 17.2V21.5C9 22.3 9.7 23 10.5 23C11.3 23 12 22.3 12 21.5V18.2C12.7 18.3 13.3 18.2 14 18V21C14 21.8 14.7 22.5 15.5 22.5C16.3 22.5 17 21.8 17 21V16.8C19.2 15.4 20.5 12.8 20.5 9.5C20.5 5.2 16.7 2 12 2Z" stroke="#475569" stroke-width="1.8" fill="none"/>
+    <circle cx="9.5" cy="9" r="1.2" fill="#475569"/>
+    <circle cx="14.5" cy="9" r="1.2" fill="#475569"/>
+    <path d="M12 12.5C12 14.5 13 17 15.5 17" stroke="#475569" stroke-width="1.6" stroke-linecap="round"/>
+  </g>
+  <text x="33" y="23" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="600" fill="#334155">PostgreSQL</text>
+</svg>

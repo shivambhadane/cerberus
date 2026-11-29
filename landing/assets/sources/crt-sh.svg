@@ -1,5 +1,6 @@
-<svg width="125" height="36" viewBox="0 0 125 36" fill="none" xmlns="http://www.w3.org/2000/svg">
-      <path d="M7 10C7 7.8 8.8 6 11 6H19C21.2 6 23 7.8 23 10V26C23 28.2 21.2 30 19 30H11C8.8 30 7 28.2 7 26V10Z" stroke="#888" stroke-width="2" fill="none"/>
-      <path d="M11 12H19M11 18H19M11 24H15" stroke="#F97316" stroke-width="1.8" stroke-linecap="round"/>
-      <text x="31" y="24" font-family="'Space Grotesk', system-ui, sans-serif" font-weight="700" font-size="16" letter-spacing="0.04em" fill="#333">crt.sh CT</text>
-    </svg>
+<svg width="122" height="36" viewBox="0 0 122 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="7" y="16" width="16" height="12" rx="2.5" stroke="#475569" stroke-width="1.8" fill="none"/>
+  <path d="M10.5 16V12.5C10.5 10 12.5 8 15 8C17.5 8 19.5 10 19.5 12.5V16" stroke="#475569" stroke-width="1.8" fill="none"/>
+  <circle cx="15" cy="22" r="1.5" fill="#475569"/>
+  <text x="31" y="23" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="600" fill="#334155">crt.sh</text>
+</svg>
