@@ -8,6 +8,11 @@ External attack surface discovery and exploitability-first vulnerability priorit
 
 Cerberus discovers internet-facing hosts, ports, and services for domains you own, matches them against NVD and Nuclei findings, enriches CVEs with **CISA KEV** and **FIRST EPSS**, and ranks what attackers are actually most likely to exploit — not just what has the highest CVSS score.
 
+- **Live Landing Page:** https://cerberus-azure.vercel.app/
+- **Dashboard:** https://cerberus-azure.vercel.app/platform/
+- **API Health:** https://13-232-50-57.sslip.io/healthz
+- **Project Report:** [CERBERUS_Project_Report.pdf](docs/project-report/CERBERUS_Project_Report.pdf)
+
 ## Screenshots
 
 | Overview | Targets & Providers |
